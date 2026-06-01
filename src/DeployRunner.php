@@ -54,6 +54,13 @@ class DeployRunner
      */
     private array $brancherHypernodesRegistered = [];
 
+    /**
+     * Brancher Hypernodes that should not be cancelled on deployment failure.
+     *
+     * @var string[]
+     */
+    private array $brancherHypernodesToPreserve = [];
+
     private array $deployedHostnames = [];
     private string $deployedStage = '';
 
@@ -294,6 +301,7 @@ class DeployRunner
                 );
             }
 
+            $preserve = $serverOptions[Server::OPTION_HN_BRANCHER_PRESERVE] ?? false;
             $data = $settings;
             $data['labels'] = $labels;
             if ($reuseBrancher && $brancherApp = $this->brancherHypernodeManager->reuseExistingBrancherHypernode($parentApp, $labels)) {
@@ -302,6 +310,10 @@ class DeployRunner
                 $brancherApp = $this->brancherHypernodeManager->createForHypernode($parentApp, $data);
                 $this->log->info(sprintf('Successfully requested brancher Hypernode, name is %s.', $brancherApp));
                 $this->brancherHypernodesRegistered[] = $brancherApp;
+            }
+
+            if ($preserve) {
+                $this->brancherHypernodesToPreserve[] = $brancherApp;
             }
 
             try {
@@ -396,7 +408,8 @@ class DeployRunner
             $executor->run($tasks, $hosts);
         }
 
-        $this->brancherHypernodeManager->cancel(...$this->brancherHypernodesRegistered);
+        $toCancel = array_values(array_diff($this->brancherHypernodesRegistered, $this->brancherHypernodesToPreserve));
+        $this->brancherHypernodeManager->cancel(...$toCancel);
 
         return $exitCode;
     }
